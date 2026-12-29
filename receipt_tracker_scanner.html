@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SnapSpend — Receipt Scanner & Expense Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js for Analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- SheetJS (xlsx) for Real Excel Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        /* Hide scrollbars nicely where needed */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        /* Smooth tab transitions */
+        .tab-panel { display: none; animation: fadeIn 0.2s ease-out; }
+        .tab-panel.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom safe area padding for mobile bottom nav */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col md:flex-row">
+
+    <!-- Desktop Sidebar Navigation -->
+    <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 bg-white border-r border-slate-200 z-30">
+        <div class="p-6 flex items-center gap-3 border-b border-slate-100">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                <i class="fa-solid fa-receipt text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-none">SnapSpend</h1>
+                <p class="text-xs text-slate-500 mt-1">Receipt Tracker</p>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-1.5">
+            <button onclick="switchTab('scan')" data-tab="scan" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors bg-indigo-50 text-indigo-700">
+                <i class="fa-solid fa-camera w-5 text-center"></i> Scan Receipt
+            </button>
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                <i class="fa-solid fa-chart-pie w-5 text-center"></i> Dashboard
+            </button>
+            <button onclick="switchTab('history')" data-tab="history" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i> History
+                <span id="sidebar-count-badge" class="ml-auto text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">0</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                <i class="fa-solid fa-gear w-5 text-center"></i> Settings
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-slate-100 space-y-2">
+            <button onclick="exportToExcel()" class="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors">
+                <i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)
+            </button>
+            <div class="text-[11px] text-center text-slate-400">
+                Data stored locally on device
+            </div>
+        </div>
+    </aside>
+
+    <!-- Mobile Top Header -->
+    <header class="md:hidden sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                <i class="fa-solid fa-receipt text-sm"></i>
+            </div>
+            <h1 class="font-bold text-base text-slate-900">SnapSpend</h1>
+        </div>
+        <button onclick="exportToExcel()" class="flex items-center gap-1.5 bg-emerald-600 active:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
+            <i class="fa-solid fa-file-excel"></i> Export
+        </button>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 md:pl-64 pb-24 md:pb-10">
+        <div class="max-w-5xl mx-auto p-4 md:p-8">
+
+            <!-- Toast Notification Container -->
+            <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+            <!-- ================= TAB 1: SCAN RECEIPT ================= -->
+            <section id="tab-scan" class="tab-panel active space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Scan Receipt</h2>
+                        <p class="text-sm text-slate-500">Snap a photo or upload a receipt to automatically extract items, prices, and date.</p>
+                    </div>
+                    <button onclick="loadSampleReceipt()" class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Load Sample Receipt
+                    </button>
+                </div>
+
+                <!-- Upload / Camera Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 md:p-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                        <!-- Left: Image Input & Preview -->
+                        <div class="space-y-4">
+                            <!-- Hidden file inputs -->
+                            <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelected(event)">
+                            <input type="file" id="upload-input" accept="image/*" class="hidden" onchange="handleImageSelected(event)">
+
+                            <div id="drop-zone" class="relative border-2 border-dashed border-slate-300 rounded-2xl bg-slate-50 p-6 flex flex-col items-center justify-center text-center min-h-[260px] transition-colors hover:border-indigo-400">
+                                <!-- Empty State -->
+                                <div id="upload-placeholder" class="space-y-3">
+                                    <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl">
+                                        <i class="fa-solid fa-camera"></i>
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-semibold text-slate-800">Capture or upload a receipt</p>
+                                        <p class="text-xs text-slate-500 mt-1">Supports JPG, PNG, WebP photos from any device</p>
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                                        <button type="button" onclick="document.getElementById('camera-input').click()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm flex items-center gap-2 transition-colors">
+                                            <i class="fa-solid fa-camera"></i> Take Photo
+                                        </button>
+                                        <button type="button" onclick="document.getElementById('upload-input').click()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-sm font-semibold flex items-center gap-2 transition-colors">
+                                            <i class="fa-solid fa-upload"></i> Upload File
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Preview State -->
+                                <div id="image-preview-container" class="hidden w-full space-y-3">
+                                    <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 max-h-[340px] flex items-center justify-center">
+                                        <img id="receipt-preview" src="" alt="Receipt Preview" class="max-h-[340px] w-auto object-contain">
+                                        <button type="button" onclick="clearSelectedImage()" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center text-xs transition-colors" title="Remove image">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button type="button" id="scan-btn" onclick="scanReceiptWithAI()" class="flex-1 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60">
+                                            <i class="fa-solid fa-sparkles"></i> <span>Scan Receipt with AI</span>
+                                        </button>
+                                        <button type="button" onclick="document.getElementById('camera-input').click()" class="px-3.5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors" title="Retake">
+                                            <i class="fa-solid fa-rotate"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- API Status Pill -->
+                            <div id="api-status-banner" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
+                                <span id="api-status-text" class="text-slate-600 flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> Checking Gemini API key...
+                                </span>
+                                <button onclick="switchTab('settings')" class="font-semibold text-indigo-600 hover:underline">Configure</button>
+                            </div>
+                        </div>
+
+                        <!-- Right: Editable Receipt Form -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-pen-to-square text-indigo-600"></i> Review & Edit Details
+                                </h3>
+                                <button type="button" onclick="resetForm()" class="text-xs text-slate-500 hover:text-slate-800 font-medium">Clear form</button>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+                                    <input type="date" id="form-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Store / Spot Name</label>
+                                    <input type="text" id="form-spot" placeholder="e.g. Indomaret, Kopi Kenangan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                                </div>
+                            </div>
+
+                            <!-- Line Items Editor -->
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <label class="block text-xs font-semibold text-slate-600">Items Purchased</label>
+                                    <button type="button" onclick="addFormItemRow()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                        <i class="fa-solid fa-plus"></i> Add Item
+                                    </button>
+                                </div>
+
+                                <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                                    <div class="grid grid-cols-12 gap-1.5 px-3 py-2 bg-slate-100 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                        <div class="col-span-5">Item</div>
+                                        <div class="col-span-2 text-center">Qty</div>
+                                        <div class="col-span-4 text-right">Unit Price</div>
+                                        <div class="col-span-1"></div>
+                                    </div>
+                                    <div id="form-items-list" class="divide-y divide-slate-200 p-2 space-y-2 max-h-[260px] overflow-y-auto">
+                                        <!-- Dynamic item rows injected here -->
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Total Calculation & Save -->
+                            <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <span class="text-xs text-slate-500 font-medium block">Receipt Total</span>
+                                    <div class="flex items-center gap-2">
+                                        <span id="form-currency-label" class="text-sm font-bold text-slate-400">Rp</span>
+                                        <input type="number" id="form-total" step="any" class="w-40 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-lg font-extrabold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none">
+                                    </div>
+                                </div>
+                                <button type="button" onclick="saveReceiptRecord()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition-colors">
+                                    <i class="fa-solid fa-floppy-disk"></i> Save Receipt
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 2: DASHBOARD ================= -->
+            <section id="tab-dashboard" class="tab-panel space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Analytics Dashboard</h2>
+                        <p class="text-sm text-slate-500">Track your monthly spending, favorite spots, and top items.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label for="month-filter" class="text-xs font-semibold text-slate-500">Month:</label>
+                        <input type="month" id="month-filter" onchange="renderDashboard()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <!-- Onboarding Empty State -->
+                <div id="dashboard-empty-state" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4">
+                    <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-3xl">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <div class="max-w-md mx-auto space-y-1.5">
+                        <h3 class="text-lg font-bold text-slate-900">No expense records yet</h3>
+                        <p class="text-sm text-slate-500">Scan your first receipt or load a sample receipt to see your spending analytics, top spots, and charts come to life.</p>
+                    </div>
+                    <div class="flex flex-wrap justify-center gap-3 pt-2">
+                        <button onclick="switchTab('scan')" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">
+                            <i class="fa-solid fa-camera mr-1.5"></i> Scan First Receipt
+                        </button>
+                        <button onclick="loadSampleReceipt(); switchTab('scan');" class="px-5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-sm font-semibold">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1.5"></i> Try Sample Data
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Dashboard Content (Hidden when empty) -->
+                <div id="dashboard-content" class="space-y-6">
+                    <!-- KPI Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wide">
+                                <span>Today's Spending</span>
+                                <i class="fa-solid fa-calendar-day text-indigo-500"></i>
+                            </div>
+                            <p id="kpi-today" class="text-2xl font-extrabold text-slate-900 mt-2 truncate">Rp 0</p>
+                            <p id="kpi-today-sub" class="text-xs text-slate-400 mt-1">0 receipts today</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wide">
+                                <span>Monthly Spending</span>
+                                <i class="fa-solid fa-wallet text-emerald-500"></i>
+                            </div>
+                            <p id="kpi-month" class="text-2xl font-extrabold text-slate-900 mt-2 truncate">Rp 0</p>
+                            <p id="kpi-month-sub" class="text-xs text-slate-400 mt-1">0 receipts in month</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wide">
+                                <span>Most Visited Spot</span>
+                                <i class="fa-solid fa-store text-amber-500"></i>
+                            </div>
+                            <p id="kpi-top-spot" class="text-xl font-extrabold text-slate-900 mt-2 truncate">—</p>
+                            <p id="kpi-top-spot-sub" class="text-xs text-slate-400 mt-1">0 visits</p>
+                        </div>
+
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <div class="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wide">
+                                <span>Most Spent Item</span>
+                                <i class="fa-solid fa-bag-shopping text-rose-500"></i>
+                            </div>
+                            <p id="kpi-top-item" class="text-xl font-extrabold text-slate-900 mt-2 truncate">—</p>
+                            <p id="kpi-top-item-sub" class="text-xs text-slate-400 mt-1">Rp 0 total</p>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <h3 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-column text-indigo-500"></i> Monthly Spending Trend
+                            </h3>
+                            <div class="relative h-64 w-full">
+                                <canvas id="monthly-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                            <h3 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-pie text-emerald-500"></i> Top Spots Breakdown
+                            </h3>
+                            <div class="relative h-64 w-full flex items-center justify-center">
+                                <canvas id="spots-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Daily Spending Breakdown Table -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                            <h3 class="font-bold text-slate-800 text-sm">Daily Spending Breakdown</h3>
+                            <span id="daily-breakdown-label" class="text-xs font-medium text-slate-400"></span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold">
+                                    <tr>
+                                        <th class="px-5 py-3">Date</th>
+                                        <th class="px-5 py-3 text-center">Receipts</th>
+                                        <th class="px-5 py-3">Spots</th>
+                                        <th class="px-5 py-3 text-right">Total Spend</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="daily-breakdown-body" class="divide-y divide-slate-100">
+                                    <!-- Rows injected dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 3: HISTORY ================= -->
+            <section id="tab-history" class="tab-panel space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Receipt History</h2>
+                        <p class="text-sm text-slate-500">All your saved receipts and itemized purchases.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="exportToCSV()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                            <i class="fa-solid fa-file-csv"></i> CSV
+                        </button>
+                        <button onclick="exportToExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors">
+                            <i class="fa-solid fa-file-excel"></i> Export Excel
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Search Bar -->
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="history-search" oninput="renderHistory()" placeholder="Search by store, date, or item name..." class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm">
+                </div>
+
+                <!-- Receipt Cards List -->
+                <div id="history-list" class="space-y-3">
+                    <!-- Dynamic receipt cards -->
+                </div>
+            </section>
+
+            <!-- ================= TAB 4: SETTINGS ================= -->
+            <section id="tab-settings" class="tab-panel space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Settings</h2>
+                    <p class="text-sm text-slate-500">Configure your Gemini API key, currency, and data backups.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Gemini API Key Config -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                                <i class="fa-solid fa-key"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Gemini Vision API Key</h3>
+                                <p class="text-xs text-slate-500">Required for AI receipt scanning when hosted on Netlify</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <input type="password" id="setting-api-key" placeholder="AIzaSy..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <p class="text-[11px] text-slate-500">
+                                Stored only in your browser's <code class="bg-slate-100 px-1 rounded">localStorage</code>. Get a free key from Google AI Studio.
+                            </p>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <button onclick="saveSettings()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+                                Save API Key
+                            </button>
+                            <button onclick="clearApiKey()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition-colors">
+                                Remove
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Currency & Localization -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                                <i class="fa-solid fa-coins"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Currency Format</h3>
+                                <p class="text-xs text-slate-500">Choose how amounts are displayed across the app</p>
+                            </div>
+                        </div>
+
+                        <select id="setting-currency" onchange="saveCurrencySetting()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <option value="IDR">Indonesian Rupiah (Rp)</option>
+                            <option value="USD">US Dollar ($)</option>
+                            <option value="EUR">Euro (€)</option>
+                            <option value="SGD">Singapore Dollar (S$)</option>
+                            <option value="MYR">Malaysian Ringgit (RM)</option>
+                        </select>
+                    </div>
+
+                    <!-- Data Backup & Restore -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                                <i class="fa-solid fa-database"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Backup & Restore Data</h3>
+                                <p class="text-xs text-slate-500">Transfer records between phone and desktop via JSON</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="exportJSONBackup()" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold flex items-center gap-2 transition-colors">
+                                <i class="fa-solid fa-download"></i> Backup JSON
+                            </button>
+                            <label class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-sm font-semibold flex items-center gap-2 cursor-pointer transition-colors">
+                                <i class="fa-solid fa-upload"></i> Restore JSON
+                                <input type="file" accept=".json" class="hidden" onchange="importJSONBackup(event)">
+                            </label>
+                            <button onclick="confirmClearAllData()" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold flex items-center gap-2 transition-colors">
+                                <i class="fa-solid fa-trash"></i> Clear All
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Netlify Deployment Guide -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Deploy to Netlify</h3>
+                                <p class="text-xs text-slate-500">Free hosting in under 1 minute</p>
+                            </div>
+                        </div>
+                        <ol class="text-xs text-slate-600 space-y-1.5 list-decimal list-inside">
+                            <li>Save this file as <code class="bg-slate-100 px-1.5 py-0.5 rounded font-semibold">index.html</code> inside a new folder.</li>
+                            <li>Go to <strong>app.netlify.com/drop</strong> in your browser.</li>
+                            <li>Drag and drop your folder onto the Netlify upload area.</li>
+                            <li>Open your new HTTPS link on your phone and tap <strong>Add to Home Screen</strong>!</li>
+                        </ol>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 pb-safe">
+        <div class="grid grid-cols-4 h-16">
+            <button onclick="switchTab('scan')" data-tab="scan" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-indigo-600">
+                <i class="fa-solid fa-camera text-lg"></i>
+                <span class="text-[10px] font-semibold">Scan</span>
+            </button>
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500">
+                <i class="fa-solid fa-chart-pie text-lg"></i>
+                <span class="text-[10px] font-semibold">Dashboard</span>
+            </button>
+            <button onclick="switchTab('history')" data-tab="history" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500">
+                <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                <span class="text-[10px] font-semibold">History</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-slate-500">
+                <i class="fa-solid fa-gear text-lg"></i>
+                <span class="text-[10px] font-semibold">Settings</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Custom Confirm Modal (no alert/confirm!) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Are you sure?</h3>
+            <p id="confirm-message" class="text-sm text-slate-500">This action cannot be undone.</p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Cancel</button>
+                <button id="confirm-action-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // STATE & CONSTANTS
+        // ============================================================
+        const STORAGE_KEY_RECORDS = 'snapspend_records_v1';
+        const STORAGE_KEY_API_KEY = 'snapspend_gemini_api_key';
+        const STORAGE_KEY_CURRENCY = 'snapspend_currency';
+
+        const CURRENCY_CONFIG = {
+            IDR: { symbol: 'Rp', locale: 'id-ID', decimals: 0 },
+            USD: { symbol: '$', locale: 'en-US', decimals: 2 },
+            EUR: { symbol: '€', locale: 'de-DE', decimals: 2 },
+            SGD: { symbol: 'S$', locale: 'en-SG', decimals: 2 },
+            MYR: { symbol: 'RM', locale: 'ms-MY', decimals: 2 }
+        };
+
+        let records = [];
+        let selectedImageBase64 = null;
+        let selectedImageMimeType = 'image/jpeg';
+        let monthlyChartInstance = null;
+        let spotsChartInstance = null;
+        let confirmCallback = null;
+
+        // ============================================================
+        // INITIALIZATION
+        // ============================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage();
+            initDefaultDates();
+            addFormItemRow(); // start with one empty row
+            updateApiStatusUI();
+            updateCurrencyLabels();
+            updateSidebarBadge();
+            renderDashboard();
+            renderHistory();
+        });
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+                records = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                records = [];
+            }
+            const savedKey = localStorage.getItem(STORAGE_KEY_API_KEY) || '';
+            document.getElementById('setting-api-key').value = savedKey;
+
+            const savedCurrency = localStorage.getItem(STORAGE_KEY_CURRENCY) || 'IDR';
+            document.getElementById('setting-currency').value = savedCurrency;
+        }
+
+        function saveRecordsToStorage() {
+            localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
+            updateSidebarBadge();
+        }
+
+        function initDefaultDates() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('form-date').value = today;
+            document.getElementById('month-filter').value = today.slice(0, 7);
+        }
+
+        function getCurrency() {
+            const code = localStorage.getItem(STORAGE_KEY_CURRENCY) || 'IDR';
+            return CURRENCY_CONFIG[code] || CURRENCY_CONFIG.IDR;
+        }
+
+        function formatMoney(amount) {
+            const cfg = getCurrency();
+            const num = Number(amount) || 0;
+            return `${cfg.symbol} ${num.toLocaleString(cfg.locale, {
+                minimumFractionDigits: cfg.decimals,
+                maximumFractionDigits: cfg.decimals
+            })}`;
+        }
+
+        function updateCurrencyLabels() {
+            document.getElementById('form-currency-label').textContent = getCurrency().symbol;
+        }
+
+        function updateSidebarBadge() {
+            const badge = document.getElementById('sidebar-count-badge');
+            if (badge) badge.textContent = records.length;
+        }
+
+        // ============================================================
+        // NAVIGATION & TOASTS
+        // ============================================================
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            const target = document.getElementById(`tab-${tabName}`);
+            if (target) target.classList.add('active');
+
+            // Desktop sidebar active state
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.classList.add('bg-indigo-50', 'text-indigo-700');
+                    btn.classList.remove('text-slate-600');
+                } else {
+                    btn.classList.remove('bg-indigo-50', 'text-indigo-700');
+                    btn.classList.add('text-slate-600');
+                }
+            });
+
+            // Mobile bottom nav active state
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.classList.add('text-indigo-600');
+                    btn.classList.remove('text-slate-500');
+                } else {
+                    btn.classList.remove('text-indigo-600');
+                    btn.classList.add('text-slate-500');
+                }
+            });
+
+            if (tabName === 'dashboard') renderDashboard();
+            if (tabName === 'history') renderHistory();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const icons = {
+                success: 'fa-check-circle',
+                error: 'fa-circle-exclamation',
+                warning: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        }
+
+        document.getElementById('confirm-action-btn').addEventListener('click', () => {
+            if (typeof confirmCallback === 'function') confirmCallback();
+            closeConfirmModal();
+        });
+
+        // ============================================================
+        // IMAGE CAPTURE & GEMINI VISION API
+        // ============================================================
+        function handleImageSelected(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            selectedImageMimeType = file.type || 'image/jpeg';
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const dataUrl = e.target.result;
+                selectedImageBase64 = dataUrl.split(',')[1];
+                document.getElementById('receipt-preview').src = dataUrl;
+                document.getElementById('upload-placeholder').classList.add('hidden');
+                document.getElementById('image-preview-container').classList.remove('hidden');
+                showToast('Receipt photo ready! Tap "Scan Receipt with AI".', 'info');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearSelectedImage() {
+            selectedImageBase64 = null;
+            document.getElementById('receipt-preview').src = '';
+            document.getElementById('camera-input').value = '';
+            document.getElementById('upload-input').value = '';
+            document.getElementById('upload-placeholder').classList.remove('hidden');
+            document.getElementById('image-preview-container').classList.add('hidden');
+        }
+
+        function updateApiStatusUI() {
+            const key = localStorage.getItem(STORAGE_KEY_API_KEY) || '';
+            const statusText = document.getElementById('api-status-text');
+            if (key.trim().length > 10) {
+                statusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Gemini API key configured`;
+            } else {
+                statusText.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> No API key set (manual/sample mode active)`;
+            }
+        }
+
+        async function scanReceiptWithAI() {
+            if (!selectedImageBase64) {
+                showToast('Please take or upload a receipt photo first.', 'warning');
+                return;
+            }
+
+            const apiKey = (localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
+            const scanBtn = document.getElementById('scan-btn');
+            const originalHTML = scanBtn.innerHTML;
+            scanBtn.disabled = true;
+            scanBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Reading receipt...</span>`;
+
+            const prompt = `Extract all receipt details from this image and return ONLY valid JSON with this exact schema:
+{
+  "date": "YYYY-MM-DD",
+  "spot": "Store or merchant name",
+  "items": [
+    { "name": "Item name", "qty": 1, "unitPrice": 15000 }
+  ],
+  "total": 15000
+}
+Rules:
+- If the date is missing or unreadable, use "${new Date().toISOString().split('T')[0]}".
+- Strip currency symbols and thousand separators so unitPrice and total are plain numbers.
+- Ensure items array has at least one item if readable.`;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{
+                        role: 'user',
+                        parts: [
+                            { text: prompt },
+                            {
+                                inlineData: {
+                                    mimeType: selectedImageMimeType,
+                                    data: selectedImageBase64
+                                }
+                            }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json'
+                    }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API returned status ${response.status}. Check your Gemini API key in Settings.`);
+                }
+
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error('No structured data returned from Gemini.');
+
+                const parsed = JSON.parse(text);
+                populateFormFromData(parsed);
+                showToast('Receipt scanned! Please review and click Save.', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(apiKey ? err.message : 'Add your Gemini API key in Settings to enable AI scanning.', 'error');
+            } finally {
+                scanBtn.disabled = false;
+                scanBtn.innerHTML = originalHTML;
+            }
+        }
+
+        // ============================================================
+        // FORM MANAGEMENT & SAMPLE RECEIPT
+        // ============================================================
+        function addFormItemRow(item = { name: '', qty: 1, unitPrice: '' }) {
+            const list = document.getElementById('form-items-list');
+            const row = document.createElement('div');
+            row.className = 'grid grid-cols-12 gap-1.5 items-center item-row';
+            row.innerHTML = `
+                <input type="text" placeholder="Item name" value="${escapeHtml(item.name || '')}" class="item-name col-span-5 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="number" min="1" step="any" placeholder="1" value="${item.qty ?? 1}" oninput="recalculateFormTotal()" class="item-qty col-span-2 px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs text-center focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="number" min="0" step="any" placeholder="Price" value="${item.unitPrice ?? ''}" oninput="recalculateFormTotal()" class="item-price col-span-4 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-right focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button type="button" onclick="this.parentElement.remove(); recalculateFormTotal();" class="col-span-1 text-slate-400 hover:text-rose-500 flex items-center justify-center">
+                    <i class="fa-solid fa-trash text-xs"></i>
+                </button>
+            `;
+            list.appendChild(row);
+        }
+
+        function recalculateFormTotal() {
+            let sum = 0;
+            document.querySelectorAll('.item-row').forEach(row => {
+                const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+                const price = parseFloat(row.querySelector('.item-price').value) || 0;
+                sum += qty * price;
+            });
+            document.getElementById('form-total').value = sum;
+        }
+
+        function populateFormFromData(data) {
+            if (data.date) document.getElementById('form-date').value = data.date;
+            if (data.spot) document.getElementById('form-spot').value = data.spot;
+
+            const list = document.getElementById('form-items-list');
+            list.innerHTML = '';
+            if (Array.isArray(data.items) && data.items.length > 0) {
+                data.items.forEach(item => addFormItemRow(item));
+            } else {
+                addFormItemRow();
+            }
+
+            if (data.total !== undefined && data.total !== null) {
+                document.getElementById('form-total').value = data.total;
+            } else {
+                recalculateFormTotal();
+            }
+        }
+
+        function loadSampleReceipt() {
+            const today = new Date().toISOString().split('T')[0];
+            populateFormFromData({
+                date: today,
+                spot: 'Indomaret Point',
+                items: [
+                    { name: 'Kopi Susu Gula Aren', qty: 2, unitPrice: 18000 },
+                    { name: 'Roti Sari Roti Coklat', qty: 1, unitPrice: 12500 },
+                    { name: 'Air Mineral 600ml', qty: 3, unitPrice: 4000 }
+                ],
+                total: 60500
+            });
+            showToast('Sample receipt loaded! Click "Save Receipt" to test analytics.', 'success');
+        }
+
+        function resetForm() {
+            initDefaultDates();
+            document.getElementById('form-spot').value = '';
+            document.getElementById('form-items-list').innerHTML = '';
+            addFormItemRow();
+            document.getElementById('form-total').value = '';
+        }
+
+        function saveReceiptRecord() {
+            const date = document.getElementById('form-date').value;
+            const spot = document.getElementById('form-spot').value.trim();
+
+            if (!date || !spot) {
+                showToast('Please enter both Date and Store/Spot name.', 'warning');
+                return;
+            }
+
+            const items = [];
+            document.querySelectorAll('.item-row').forEach(row => {
+                const name = row.querySelector('.item-name').value.trim();
+                const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+                const unitPrice = parseFloat(row.querySelector('.item-price').value) || 0;
+                if (name) {
+                    items.push({
+                        name,
+                        qty,
+                        unitPrice,
+                        lineTotal: qty * unitPrice
+                    });
+                }
+            });
+
+            if (items.length === 0) {
+                showToast('Please add at least one item.', 'warning');
+                return;
+            }
+
+            const totalInput = parseFloat(document.getElementById('form-total').value);
+            const total = !isNaN(totalInput) && totalInput > 0
+                ? totalInput
+                : items.reduce((acc, i) => acc + i.lineTotal, 0);
+
+            const newRecord = {
+                id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                date,
+                spot,
+                items,
+                total,
+                createdAt: new Date().toISOString()
+            };
+
+            records.unshift(newRecord);
+            saveRecordsToStorage();
+            resetForm();
+            clearSelectedImage();
+            showToast(`Saved ${spot} (${formatMoney(total)})!`, 'success');
+            renderDashboard();
+            renderHistory();
+        }
+
+        // ============================================================
+        // ANALYTICS DASHBOARD & CHART.JS
+        // ============================================================
+        function renderDashboard() {
+            const emptyState = document.getElementById('dashboard-empty-state');
+            const content = document.getElementById('dashboard-content');
+
+            if (records.length === 0) {
+                emptyState.classList.remove('hidden');
+                content.classList.add('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+            content.classList.remove('hidden');
+
+            const todayStr = new Date().toISOString().split('T')[0];
+            const selectedMonth = document.getElementById('month-filter').value || todayStr.slice(0, 7);
+
+            // Today's spending
+            const todayRecords = records.filter(r => r.date === todayStr);
+            const todayTotal = todayRecords.reduce((s, r) => s + (Number(r.total) || 0), 0);
+            document.getElementById('kpi-today').textContent = formatMoney(todayTotal);
+            document.getElementById('kpi-today-sub').textContent = `${todayRecords.length} receipt${todayRecords.length === 1 ? '' : 's'} today`;
+
+            // Selected month records
+            const monthRecords = records.filter(r => r.date && r.date.startsWith(selectedMonth));
+            const monthTotal = monthRecords.reduce((s, r) => s + (Number(r.total) || 0), 0);
+            document.getElementById('kpi-month').textContent = formatMoney(monthTotal);
+            document.getElementById('kpi-month-sub').textContent = `${monthRecords.length} receipt${monthRecords.length === 1 ? '' : 's'} in ${selectedMonth}`;
+
+            // Most visited spot (all time)
+            const spotCounts = {};
+            const spotSpend = {};
+            const itemSpend = {};
+
+            records.forEach(r => {
+                const s = (r.spot || 'Unknown').trim();
+                spotCounts[s] = (spotCounts[s] || 0) + 1;
+                spotSpend[s] = (spotSpend[s] || 0) + (Number(r.total) || 0);
+                (r.items || []).forEach(it => {
+                    const name = (it.name || 'Item').trim();
+                    const lt = Number(it.lineTotal) || (Number(it.qty) * Number(it.unitPrice)) || 0;
+                    itemSpend[name] = (itemSpend[name] || 0) + lt;
+                });
+            });
+
+            const topSpotEntry = Object.entries(spotCounts).sort((a, b) => b[1] - a[1])[0];
+            document.getElementById('kpi-top-spot').textContent = topSpotEntry ? topSpotEntry[0] : '—';
+            document.getElementById('kpi-top-spot-sub').textContent = topSpotEntry ? `${topSpotEntry[1]} visit${topSpotEntry[1] === 1 ? '' : 's'}` : '0 visits';
+
+            const topItemEntry = Object.entries(itemSpend).sort((a, b) => b[1] - a[1])[0];
+            document.getElementById('kpi-top-item').textContent = topItemEntry ? topItemEntry[0] : '—';
+            document.getElementById('kpi-top-item-sub').textContent = topItemEntry ? `${formatMoney(topItemEntry[1])} total` : formatMoney(0);
+
+            renderMonthlyChart();
+            renderSpotsChart(spotSpend);
+            renderDailyBreakdown(monthRecords, selectedMonth);
+        }
+
+        function renderMonthlyChart() {
+            const monthlyTotals = {};
+            records.forEach(r => {
+                if (!r.date) return;
+                const ym = r.date.slice(0, 7);
+                monthlyTotals[ym] = (monthlyTotals[ym] || 0) + (Number(r.total) || 0);
+            });
+            const labels = Object.keys(monthlyTotals).sort();
+            const data = labels.map(l => monthlyTotals[l]);
+
+            const ctx = document.getElementById('monthly-chart').getContext('2d');
+            if (monthlyChartInstance) monthlyChartInstance.destroy();
+            monthlyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Total Spend',
+                        data,
+                        backgroundColor: '#4f46e5',
+                        borderRadius: 8,
+                        maxBarThickness: 48
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => formatMoney(ctx.raw)
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { size: 11 },
+                                callback: (v) => v >= 1000 ? (v / 1000) + 'k' : v
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderSpotsChart(spotSpend) {
+            const sorted = Object.entries(spotSpend).sort((a, b) => b[1] - a[1]).slice(0, 6);
+            const labels = sorted.map(e => e[0]);
+            const data = sorted.map(e => e[1]);
+
+            const ctx = document.getElementById('spots-chart').getContext('2d');
+            if (spotsChartInstance) spotsChartInstance.destroy();
+            spotsChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels,
+                    datasets: [{
+                        data,
+                        backgroundColor: ['#4f46e5', '#10b981', '#f59e0b', '#f43f5e', '#0ea5e9', '#8b5cf6'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 10, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => `${ctx.label}: ${formatMoney(ctx.raw)}`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderDailyBreakdown(monthRecords, selectedMonth) {
+            document.getElementById('daily-breakdown-label').textContent = selectedMonth;
+            const tbody = document.getElementById('daily-breakdown-body');
+            tbody.innerHTML = '';
+
+            if (monthRecords.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-5 py-6 text-center text-slate-400 text-xs">No receipts recorded for ${selectedMonth}.</td></tr>`;
+                return;
+            }
+
+            const byDate = {};
+            monthRecords.forEach(r => {
+                if (!byDate[r.date]) byDate[r.date] = { count: 0, spots: new Set(), total: 0 };
+                byDate[r.date].count += 1;
+                byDate[r.date].spots.add(r.spot);
+                byDate[r.date].total += Number(r.total) || 0;
+            });
+
+            Object.entries(byDate)
+                .sort((a, b) => b[0].localeCompare(a[0]))
+                .forEach(([date, info]) => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50 transition-colors';
+                    tr.innerHTML = `
+                        <td class="px-5 py-3 font-medium text-slate-800 whitespace-nowrap">${date}</td>
+                        <td class="px-5 py-3 text-center"><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">${info.count}</span></td>
+                        <td class="px-5 py-3 text-slate-600 text-xs">${escapeHtml(Array.from(info.spots).join(', '))}</td>
+                        <td class="px-5 py-3 text-right font-bold text-slate-900 whitespace-nowrap">${formatMoney(info.total)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+        }
+
+        // ============================================================
+        // HISTORY LIST
+        // ============================================================
+        function renderHistory() {
+            const container = document.getElementById('history-list');
+            const query = (document.getElementById('history-search').value || '').toLowerCase().trim();
+
+            const filtered = records.filter(r => {
+                if (!query) return true;
+                const spotMatch = (r.spot || '').toLowerCase().includes(query);
+                const dateMatch = (r.date || '').includes(query);
+                const itemMatch = (r.items || []).some(i => (i.name || '').toLowerCase().includes(query));
+                return spotMatch || dateMatch || itemMatch;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                        ${records.length === 0 ? 'No receipts saved yet. Start by scanning or adding a receipt!' : 'No receipts match your search.'}
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(r => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-bold text-slate-900">${escapeHtml(r.spot)}</h3>
+                                <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">${r.date}</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-0.5">${(r.items || []).length} item${(r.items || []).length === 1 ? '' : 's'}</p>
+                        </div>
+                        <div class="text-right flex items-center gap-3">
+                            <span class="font-extrabold text-slate-900 text-base">${formatMoney(r.total)}</span>
+                            <button onclick="deleteRecord('${r.id}')" class="w-8 h-8 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors" title="Delete receipt">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="border-t border-slate-100 pt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        ${(r.items || []).map(it => `
+                            <div class="flex items-center justify-between text-xs text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                                <span class="truncate pr-2">${it.qty}x ${escapeHtml(it.name)}</span>
+                                <span class="font-semibold text-slate-800 whitespace-nowrap">${formatMoney(it.lineTotal ?? (it.qty * it.unitPrice))}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function deleteRecord(id) {
+            openConfirmModal('Delete Receipt', 'Are you sure you want to permanently remove this receipt?', () => {
+                records = records.filter(r => r.id !== id);
+                saveRecordsToStorage();
+                renderHistory();
+                renderDashboard();
+                showToast('Receipt deleted.', 'info');
+            });
+        }
+
+        // ============================================================
+        // EXCEL (.xlsx) & CSV EXPORT (SheetJS)
+        // ============================================================
+        function exportToExcel() {
+            if (records.length === 0) {
+                showToast('No records to export yet!', 'warning');
+                return;
+            }
+
+            try {
+                // Sheet 1: Receipts Summary
+                const receiptsRows = records.map(r => ({
+                    Date: r.date,
+                    Spot: r.spot,
+                    'Item Count': (r.items || []).length,
+                    Total: Number(r.total) || 0
+                }));
+
+                // Sheet 2: Detailed Line Items
+                const itemsRows = [];
+                records.forEach(r => {
+                    (r.items || []).forEach(it => {
+                        const qty = Number(it.qty) || 0;
+                        const unitPrice = Number(it.unitPrice) || 0;
+                        itemsRows.push({
+                            Date: r.date,
+                            Spot: r.spot,
+                            'Item Name': it.name,
+                            Quantity: qty,
+                            'Unit Price': unitPrice,
+                            'Line Total': Number(it.lineTotal) || (qty * unitPrice)
+                        });
+                    });
+                });
+
+                const wb = XLSX.utils.book_new();
+                const wsReceipts = XLSX.utils.json_to_sheet(receiptsRows);
+                const wsItems = XLSX.utils.json_to_sheet(itemsRows);
+
+                XLSX.utils.book_append_sheet(wb, wsReceipts, 'Receipts');
+                XLSX.utils.book_append_sheet(wb, wsItems, 'Items');
+
+                const fileName = `SnapSpend_Expenses_${new Date().toISOString().split('T')[0]}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+                showToast(`Exported ${fileName}!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Excel export failed. Try CSV export.', 'error');
+            }
+        }
+
+        function exportToCSV() {
+            if (records.length === 0) {
+                showToast('No records to export yet!', 'warning');
+                return;
+            }
+            const rows = [['Date', 'Spot', 'Item Name', 'Quantity', 'Unit Price', 'Line Total']];
+            records.forEach(r => {
+                (r.items || []).forEach(it => {
+                    const qty = Number(it.qty) || 0;
+                    const price = Number(it.unitPrice) || 0;
+                    const total = Number(it.lineTotal) || (qty * price);
+                    rows.push([r.date, r.spot, it.name, qty, price, total]);
+                });
+            });
+            const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `SnapSpend_Expenses_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV exported!', 'success');
+        }
+
+        // ============================================================
+        // SETTINGS & JSON BACKUP
+        // ============================================================
+        function saveSettings() {
+            const key = document.getElementById('setting-api-key').value.trim();
+            localStorage.setItem(STORAGE_KEY_API_KEY, key);
+            updateApiStatusUI();
+            showToast('Gemini API key saved locally!', 'success');
+        }
+
+        function clearApiKey() {
+            localStorage.removeItem(STORAGE_KEY_API_KEY);
+            document.getElementById('setting-api-key').value = '';
+            updateApiStatusUI();
+            showToast('API key removed.', 'info');
+        }
+
+        function saveCurrencySetting() {
+            const code = document.getElementById('setting-currency').value;
+            localStorage.setItem(STORAGE_KEY_CURRENCY, code);
+            updateCurrencyLabels();
+            renderDashboard();
+            renderHistory();
+            showToast(`Currency switched to ${code}.`, 'success');
+        }
+
+        function exportJSONBackup() {
+            const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `snapspend_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('JSON backup downloaded!', 'success');
+        }
+
+        function importJSONBackup(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed)) throw new Error('Invalid backup format');
+                    records = parsed;
+                    saveRecordsToStorage();
+                    renderDashboard();
+                    renderHistory();
+                    showToast(`Restored ${records.length} receipts!`, 'success');
+                } catch (err) {
+                    showToast('Failed to restore JSON backup.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function confirmClearAllData() {
+            openConfirmModal('Clear All Data', 'This will permanently delete all saved receipts from this browser.', () => {
+                records = [];
+                saveRecordsToStorage();
+                renderDashboard();
+                renderHistory();
+                showToast('All data cleared.', 'info');
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
